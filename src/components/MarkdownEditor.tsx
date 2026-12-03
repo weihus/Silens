@@ -95,8 +95,6 @@ export function MarkdownEditor({
   const compositionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const popupId = useId();
   const [isReveal, setIsReveal] = useState(false);
-  const leaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const draggingRef = useRef(false);
 
   const [icebreakerText, setIcebreakerText] = useState<string | null>(null);
   const [icebreakerEvap, setIcebreakerEvap] = useState(false);
@@ -185,6 +183,7 @@ export function MarkdownEditor({
       },
     },
     onUpdate: ({ editor }) => {
+      setIsReveal(false);
       onTyping();
       const markdown = (editor.storage as any).markdown.getMarkdown();
       onChange(markdown);
@@ -456,10 +455,17 @@ export function MarkdownEditor({
   }, [evaluateIcebreaker]);
 
   useEffect(() => {
+    const endReveal = () => setIsReveal(false);
     if (!isFocusMode) {
-      setIsReveal(false);
+      endReveal();
       return;
     }
+    window.addEventListener('mouseup', endReveal);
+    window.addEventListener('blur', endReveal);
+    return () => {
+      window.removeEventListener('mouseup', endReveal);
+      window.removeEventListener('blur', endReveal);
+    };
   }, [isFocusMode]);
 
   // Notify parent when editor is ready
@@ -506,30 +512,14 @@ export function MarkdownEditor({
       className={`relative w-full max-w-[620px] mx-auto px-[40px] ${isFocusMode ? 'is-zen-mode' : ''} ${
         isFocusMode && isReveal ? 'is-zen-reveal' : ''
       }`}
-      onMouseMove={() => {
-        if (!isFocusMode) return;
-        if (leaveTimerRef.current) clearTimeout(leaveTimerRef.current);
-        setIsReveal(true);
-      }}
-      onMouseLeave={() => {
-        if (!isFocusMode) return;
-        if (leaveTimerRef.current) clearTimeout(leaveTimerRef.current);
-        leaveTimerRef.current = setTimeout(() => {
-          if (!draggingRef.current) setIsReveal(false);
-        }, 180);
-      }}
-      onMouseDown={() => {
-        if (!isFocusMode) return;
-        draggingRef.current = true;
-        setIsReveal(true);
-        const onUp = () => {
-          draggingRef.current = false;
-          setTimeout(() => setIsReveal(false), 300);
-          window.removeEventListener('mouseup', onUp);
-        };
-        window.addEventListener('mouseup', onUp);
+      onMouseMove={event => {
+        if (isFocusMode && event.buttons === 1 && !composingRef.current
+          && editor?.view.dom.contains(event.target as Node)) {
+          setIsReveal(true);
+        }
       }}
       onCompositionStartCapture={() => {
+        setIsReveal(false);
         if (compositionTimerRef.current) clearTimeout(compositionTimerRef.current);
         composingRef.current = true;
         setTagOpen(false);

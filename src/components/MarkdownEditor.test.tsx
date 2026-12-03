@@ -52,12 +52,38 @@ describe('MarkdownEditor regressions with a real editor', () => {
     Range.prototype.getBoundingClientRect = () => new DOMRect();
   });
 
-  async function mount() {
+  async function mount(isFocusMode = false) {
     render(<MarkdownEditor theme="paper" onChange={onChange} onTyping={vi.fn()}
       onEditorReady={value => { editor = value; }} targetSearchText={null}
-      onConsumedTargetSearchText={vi.fn()} isFocusMode={false} knownTags={['alpha']} />);
+      onConsumedTargetSearchText={vi.fn()} isFocusMode={isFocusMode} knownTags={['alpha']} />);
     await waitFor(() => expect(editor).toBeDefined());
   }
+
+  it('keeps previous paragraphs dim while typing and only reveals them during a drag', async () => {
+    await mount(true);
+    act(() => {
+      editor.commands.setContent({
+        type: 'doc',
+        content: ['上一段', '当前段'].map(text => ({ type: 'paragraph', content: [{ type: 'text', text }] })),
+      });
+      editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+    });
+    const body = editor.view.dom;
+    const mode = body.closest('.is-zen-mode')!;
+    const previous = body.querySelector('p')!;
+    expect(previous).not.toHaveClass('zen-active-block');
+    fireEvent.mouseMove(body, { buttons: 0 });
+    expect(mode).not.toHaveClass('is-zen-reveal');
+    fireEvent.mouseMove(body, { buttons: 1 });
+    expect(mode).toHaveClass('is-zen-reveal');
+    fireEvent.compositionStart(body);
+    expect(mode).not.toHaveClass('is-zen-reveal');
+    fireEvent.mouseUp(window);
+    act(() => { editor.commands.insertContent('继续写'); });
+    fireEvent.mouseMove(body, { buttons: 0 });
+    expect(mode).not.toHaveClass('is-zen-reveal');
+    expect(previous).not.toHaveClass('zen-active-block');
+  });
 
   it('saves angle-bracket text without rendering HTML', async () => {
     await mount();
